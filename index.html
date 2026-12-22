@@ -3,24 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#173f3a">
+  <meta name="theme-color" content="#305e48">
   <meta name="description" content="希望を選ぶだけで、東京ディズニーリゾートの楽しみ方をAIに相談する専用プロンプトを作成します。">
   <title>ディズニー攻略コンシェルジュ</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./kotora-192.png"><link rel="apple-touch-icon" href="./kotora-192.png">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="brand"><span class="brand-mark">✦</span><span>ディズニー攻略コンシェルジュ</span></div>
-    <p class="eyebrow">YOUR PERSONAL DISNEY PLANNER</p>
-    <h1>次のパークを、<br><em>もっと自由に。</em></h1>
-    <p class="hero-copy">希望を選ぶだけ。あなたのグループに合った、無理のないパークの楽しみ方をAIに相談できます。</p>
-    <div class="pills"><span>✓ 登録不要</span><span>✓ 好きなAIを選べる</span><span>✓ スマホ対応</span></div>
-    <p style="margin:16px 0 0"><a href="https://www.ikuji.syumiwa.com/nkpe" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#11685f;text-decoration:underline;text-underline-offset:4px;font-size:14px;font-weight:700;line-height:1.6">📖 使い方・実践例をブログで見る ↗</a></p>
-  </header>
+  <main>
+<header><h1><button type="button" aria-haspopup="dialog" commandfor="profile" command="show-modal" id="about" aria-label="ディズニー攻略コンシェルジュ・ことらのプロフィールを開く"><img src="./kotora-192.png" alt="">ディズニー攻略コンシェルジュ</button></h1><button id="help" aria-label="使い方">?</button></header>
+<dialog id="helpDialog"><h2>パークの回り方を相談するには</h2>
+<p>① パークと日程、同行者を選びます。日付は未定でも大丈夫です。</p>
+<p>② 楽しみたいことや、ディズニー・プレミアアクセス（DPA）の希望を選びます。</p>
+<p>③ 相談文をコピーし、お好きなAIに貼り付けてください。自動送信はしません。</p>
+<p>運営状況や販売内容は公式サイト・公式アプリで確認してください。</p><a href="https://www.ikuji.syumiwa.com/nkpe" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#11685f;text-decoration:underline;text-underline-offset:4px;font-size:14px;font-weight:700;line-height:1.6">📖 使い方・実践例をブログで見る ↗</a>
+<form method="dialog"><button class="primary">閉じる</button></form></dialog>
+<dialog id="profile" aria-labelledby="profileTitle"><img src="./kotora-192.png" alt=""><h2 id="profileTitle">カワウソのことら</h2><b>ことパパの見習いコンシェルジュ</b><p>旅行と読書が大好き。黄色い帽子が目印だよ。パークでやりたいことを聞かせてね。休憩も入れて、きみに合う一日を一緒に考えよう！</p><form method="dialog"><button class="main">閉じる</button></form></dialog>
+<nav aria-label="パーク相談の手順"><button>来園条件</button><button>楽しみ方</button><button>相談文</button></nav>
+<div class="hero"><div class="speech"><button id="meet" type="button" aria-haspopup="dialog" commandfor="profile" command="show-modal">ことら</button><h2 tabindex="-1"></h2></div></div>
+<div class="progress"><div><i></i></div><b id="count">1 / 3</b></div>
 
-  <main class="wrap">
+
     <form id="planner-form">
       <section class="panel">
         <div class="section-heading"><span class="step">01</span><div><h2>パークと日程</h2><p>決まっている範囲だけ入力してください。</p></div></div>
@@ -115,10 +119,10 @@
       </section>
 
       <section class="panel final-panel">
-        <div class="section-heading"><span class="step">05</span><div><h2>AIに相談する</h2><p>入力内容から、あなた専用の相談文を作成します。</p></div></div>
-        <button type="button" class="primary" id="generate">AIへの相談文を作成する <span>↓</span></button>
+        <div class="section-heading"><span class="step">05</span><div><h2>AIに相談する</h2><p>相談文をコピーしてAIに貼り付けてね。</p></div></div>
+        <div id="recap"></div>
         <div id="result-area" class="result-area hidden">
-          <div class="result-title"><h3>あなた専用の相談プロンプト</h3><span class="status">作成済み</span></div>
+          <div class="result-title"><h3>AIへの相談文</h3><span class="status">作成済み</span></div>
           <textarea id="prompt" rows="16" readonly aria-label="生成された相談プロンプト"></textarea>
           <div class="actions">
             <button type="button" class="secondary" id="copy">文章をコピー</button>
@@ -134,9 +138,17 @@
         </div>
       </section>
     </form>
-    <footer><p>ディズニー攻略コンシェルジュ</p><small>このツールは相談文を作成します。営業時間・運営状況・販売内容・待ち時間などは、来園前と当日に公式情報で確認してください。</small></footer>
+<div class="controls"><button id="prev" class="secondary">戻る</button><button id="next" class="primary">次へ　楽しみ方 →</button><button id="generate" class="primary">AIへの相談文を作成</button></div>
+<footer><p>ディズニー攻略コンシェルジュ</p><small>このツールは相談文を作成します。営業時間・運営状況・販売内容・待ち時間などは、来園前と当日に公式情報で確認してください。</small></footer>
   </main>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js"></script>
+  <script>
+if (!('commandForElement' in HTMLButtonElement.prototype)) {
+  for (const button of document.querySelectorAll('[commandfor="profile"]')) {
+    button.addEventListener('click', () => document.getElementById('profile').showModal())
+  }
+}
+</script>
+<script src="./app.js"></script>
 </body>
 </html>

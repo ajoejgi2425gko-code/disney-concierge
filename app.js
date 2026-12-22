@@ -28,7 +28,7 @@ function makePrompt() {
   const avoid = val("avoid", "特になし");
   const companions = val("companions", "特になし");
   const notes = val("notes", "特になし");
-  const party = `${val("adults","0")}名、子ども${val("children","0")}名`;
+  const party = `大人${val("adults","0")}名、子ども${val("children","0")}名`;
   return `あなたは東京ディズニーリゾートに詳しい、実用的で親身なパーク計画コンシェルジュです。以下の条件に合わせて、実行しやすく満足度の高い当日のプランを日本語で提案してください。
 
 【来園条件】
@@ -72,11 +72,40 @@ function makePrompt() {
 
 条件が足りない場合は、勝手に決めつけず、必要な前提を明示したうえで提案してください。最初に結論を簡潔に示し、その後に具体的なスケジュールを表形式でまとめてください。`;
 }
-$("generate").addEventListener("click", () => {
-  $("prompt").value = makePrompt();
-  $("result-area").classList.remove("hidden");
-  $("result-area").scrollIntoView({behavior:"smooth", block:"start"});
-});
+const panels=[...form.querySelectorAll('.panel')]
+const stages=[...document.querySelectorAll('nav button')]
+let step=0
+function show(i,move=true){
+ if(i>0){
+  const bad=form.querySelector(':invalid')
+  if(bad){show(0);bad.reportValidity();return}
+ }
+ step=i
+ panels.forEach((p,j)=>p.hidden=Math.floor(j/2)!==i)
+ stages.forEach((b,j)=>b.setAttribute('aria-current',i===j?'step':'false'))
+ $('prev').hidden=i===0
+ $('next').hidden=i!==0
+ $('generate').hidden=i!==1
+ $('count').textContent=(i+1)+' / 3'
+ document.querySelector('.progress i').style.width=(i+1)*100/3+'%'
+ document.querySelector('.hero').style.backgroundPosition='center '+i*50+'%'
+ const title=document.querySelector('.hero h2')
+ title.textContent=['どのパークに遊びに行く？','いちばん楽しみなことは何かな？','相談文ができたよ。AIに貼り付けてね！'][i]
+ if(i===2){
+  $('prompt').value=makePrompt()
+  $('prompt').scrollTop=0
+  $('result-area').classList.remove('hidden')
+  $('recap').textContent=[val('park'),val('visitDate','来園日未定')+'　大人'+val('adults','0')+'名・子ども'+val('children','0')+'名','DPA　'+val('dpa')].join('\n')
+ }
+ if(move){title.focus({preventScroll:true});window.scrollTo(0,0)}
+}
+stages.forEach((b,i)=>b.onclick=()=>show(i))
+$('next').onclick=()=>show(1)
+$('prev').onclick=()=>show(step-1)
+$('generate').onclick=()=>show(2)
+$('help').onclick=()=>$('helpDialog').showModal()
+form.onsubmit=e=>e.preventDefault()
+show(0,false)
 $("copy").addEventListener("click", async () => {
   const text = $("prompt").value;
   try {
