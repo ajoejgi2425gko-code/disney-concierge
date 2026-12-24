@@ -59,7 +59,7 @@
   launcher.id = "afterAdvice";
   launcher.style.cssText = "margin:1.25rem 0;text-align:left;line-height:1.65";
   const intro = document.createElement("p");
-  intro.textContent = "AIから回答を受け取ったら（任意）";
+  intro.textContent = "AIの回答をまるごと貼り付けて整理（任意）";
   intro.style.cssText = "font-weight:600;margin:0 0 6px";
   launcher.append(intro);
   result.append(launcher);
@@ -86,12 +86,17 @@
  </style><dialog aria-labelledby="toolTitle"><div class="top"><h2 id="toolTitle"></h2><button id="close" type="button">閉じる</button></div>
  <div class="body"><p id="benefit"></p><p id="hint"></p>
  <div id="entry">
- <p>AIの回答の下にあるコピーを押し、ここに全文を貼り付けます。表だけを選ぶ必要はありません。</p><button type="button" class="primary" id="paste" hidden>コピーした回答を貼り付ける</button><label>手動で貼り付ける場合は、下の欄を長押し（PCは Ctrl+V / ⌘V）<textarea rows="4"></textarea></label>
+ <p>① AIで回答をコピー　② ここに全文を貼り付ける　③ 内容を確認して追加</p><button type="button" class="primary" id="paste" hidden>コピーした回答を貼り付ける</button><label>手動で貼り付ける場合は、下の欄を長押し（PCは Ctrl+V / ⌘V）<textarea rows="4"></textarea></label>
  <small>この端末で読み取ります。説明や注意事項は元の回答で確認してください。</small>
  <div class="bar"><button id="parse">読み取り結果を確認</button><button id="sample">例で試す</button></div>
  <div class="bar"><button id="blank">自分で1件入力</button><span id="load"></span></div></div>
- <div id="preview" hidden><h3 tabindex="-1" id="reviewTitle">追加する内容を確認</h3><p id="reason" role="status"></p><p>空欄や読み違いは追加後に直せます。</p><button type="button" id="toggleAll"></button><div id="pending"></div>
+ <div id="preview" hidden><h3 tabindex="-1" id="reviewTitle">追加する内容を確認</h3><label id="tableChoice" hidden>複数の表が見つかりました。使う表を選んでください。<select id="tableIndex"></select></label><p id="reason" role="status"></p><p>空欄や読み違いは追加後に直せます。</p><button type="button" id="toggleAll"></button><div id="pending"></div>
  <div class="bar"><button class="primary" id="accept"></button><button id="revise">貼り付けに戻る</button></div></div>
+ <details id="repair" hidden><summary>うまく読み取れないとき</summary>
+ <p>下の依頼文を、回答をもらったAIの同じ会話に送ってください。返ってきた表をもう一度貼り付けます。</p>
+ <button id="copyRepair" type="button">表に直す依頼文をコピー</button>
+ <textarea readonly rows="5" aria-label="表に直す依頼文" id="repairText" hidden></textarea>
+ <p id="repairNotice" role="status"></p></details>
  <output role="status" id="message"></output>
  <div id="editor" hidden><h3>内容を確認・編集</h3><output id="totals"></output>
  <div id="rows"></div><div id="checks"></div><div class="bar"><button id="more">もう1件入力</button><button id="pasteMore">回答を追加</button></div>
@@ -341,6 +346,25 @@
     return row;
   }
   let batch = [];
+  $("copyRepair").onclick = async () => {
+    const request = [
+      "先ほどの回答のうち「" + title + "」に必要な項目だけを、次の形式の表に整理してください。内容を新たに作らず、分からない箇所は未確認としてください。個人情報は含めず、安全上の注意は表の外に残してください。",
+      "【" + title + "ここから】",
+      "| " + fields.join(" | ") + " |",
+      "|" + fields.map(() => "---").join("|") + "|",
+      "【" + title + "ここまで】",
+      "見出しの下に1件1行で入れてください。セル内に縦棒と改行は使わないでください。"
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(request);
+      $("repairNotice").textContent = "コピーしました。同じAIの会話に貼り付けて送信してください。";
+    } catch {
+      $("repairText").hidden = false;
+      $("repairText").value = request;
+      $("repairText").select();
+      $("repairNotice").textContent = "上の依頼文を手動でコピーしてください。";
+    }
+  };
   function enter() {
     $("entry").hidden = false;
     $("preview").hidden = true;
@@ -348,6 +372,8 @@
     raw.scrollIntoView({ block: "center" });
   }
   function showRows() {
+    $("repair").hidden = true;
+    $("repair").open = false;
     $("entry").hidden = true;
     $("preview").hidden = true;
     $("editor").hidden = false;
@@ -409,8 +435,9 @@
     const marker = lines.findIndex((x) => clean(x).includes(start));
     const explicit = marker >= 0;
     let skipped = 0;
-    const tables = [],
-      guesses = [],
+    const groups = [];
+    let tables = [];
+    const guesses = [],
       uncertain = [],
       seen = new Set();
     let order = null,
@@ -436,6 +463,9 @@
               );
         });
         if (map.filter((i) => i >= 0).length >= 2) {
+          tables = [];
+          groups.push({rows: tables, score: map.filter(i => i >= 0).length});
+          seen.clear();
           order = map;
           tableWidth = cells.length;
           headings = true;
@@ -477,12 +507,14 @@
               : kind === "hotel"
                 ? row[2] || row[0]
                 : row[0];
-      if (cells.length > 1 && (order || explicit) && hasTitle) tables.push(row);
+      if (cells.length > 1 && (order || (explicit && !headings)) && hasTitle) tables.push(row);
       else if (hasTitle && (clear || cells.length > 1)) guesses.push(row);
       else uncertain.push(line);
     }
-    const rowsFound = tables.length ? tables : guesses;
-    return { rowsFound, explicit, headings, uncertain, skipped };
+    const choices = groups.filter(g => g.rows.length);
+    const best = choices.reduce((index, g, i) => g.score >= choices[index].score ? i : index, 0);
+    const rowsFound = choices[best]?.rows || (tables.length ? tables : guesses);
+    return { rowsFound, explicit, headings, uncertain, skipped, choices, best };
   }
   $("toggleAll").onclick = () => {
     const boxes = [...$("pending").querySelectorAll("input")];
@@ -502,10 +534,38 @@
     if (!content.trim()) return say("AIの回答を貼り付けるか「例で試す」を選んでください。");
     if (content.length > 250000)
       return say("一度に読み取れるのは25万文字までです。回答を分けてください。");
-    const { rowsFound, explicit, headings, uncertain, skipped } = extract(content);
-    if (!rowsFound.length && skipped) return say("表の列数が合いません。AIに「最後の表を見出し付きのMarkdown表で出し直して」と伝えて再度貼り付けてください。");
+    $("repair").hidden = false;
+    $("repair").open = false;
+    $("repairNotice").textContent = "";
+    $("repairText").hidden = true;
+    const result = extract(content);
+    const {choices, best} = result;
+    const menu = $("tableIndex");
+    $("tableChoice").hidden = choices.length < 2;
+    menu.replaceChildren();
+    if (choices.length > 1) {
+      choices.forEach(({rows}, i) => {
+        const example = rows[0][kind === "kyouzai" ? 0 : 1];
+        menu.add(new Option("表" + (i + 1) + "（" + rows.length + "件）" + example.slice(0, 20), i));
+      });
+      menu.value = String(best);
+    }
+    menu.onchange = () => {
+      previewResult(result, choices[menu.selectedIndex].rows);
+      menu.focus({preventScroll:true});
+    };
+    previewResult(result, result.rowsFound);
+  };
+  function previewResult(result, rowsFound) {
+    const {explicit, headings, uncertain, skipped} = result;
+    if (!rowsFound.length && skipped) {
+      $("repair").open = true;
+      return say("表の列数が合いません。依頼文を使って、同じAIに表を作り直してもらえます。");
+    }
     batch = rowsFound;
     const fallback = !batch.length;
+    const reviewOnly = fallback || (!explicit && !headings && raw.value.split("\n").length > 12);
+    if (reviewOnly) $("repair").open = true;
     if (fallback)
       batch = uncertain.slice(0, 150).map((x) => {
         const r = fields.map(() => "");
@@ -513,7 +573,13 @@
         return r;
       });
     if (!batch.length) return say("候補が見つかりません。「自分で1件入力」から追加できます。");
-    if (batch.length > 150) return say("候補が150件を超えました。回答を分けてください。");
+    if (batch.length > 150) {
+      $("pending").replaceChildren();
+      batch = [];
+      updateChoice();
+      enter();
+      return say("候補が150件を超えました。回答を分けてください。");
+    }
     $("pending").replaceChildren();
     const used = new Set(rows.map((r) => JSON.stringify(r)));
     for (const row of batch) {
@@ -522,7 +588,7 @@
       check.type = "checkbox";
       const duplicate = used.has(JSON.stringify(row));
       check.toggleAttribute("data-duplicate", duplicate);
-      check.checked = !fallback && !duplicate;
+      check.checked = !reviewOnly && !duplicate;
       check.onchange = updateChoice;
       label.style.cssText =
         "display:block;padding:12px 0;border-bottom:1px solid #cdd;overflow-wrap:anywhere";
@@ -536,13 +602,14 @@
       );
       $("pending").append(label);
     }
-    $("reason").textContent = fallback
-      ? "自動判別できませんでした。必要な行だけ選んでください。"
+    $("reason").textContent = reviewOnly
+      ? "表が見つかりませんでした。必要な行だけ選ぶか、下の「うまく読み取れないとき」をお試しください。"
       : (explicit ? "回答末尾の一覧" : headings ? "回答の表" : "回答の文章") +
         "から" +
         batch.length +
         "件を読み取りました。不要な項目はチェックを外してください。";
     $("entry").hidden = true;
+    if (fallback && uncertain.length > 150) $("reason").textContent += " 先頭の150行だけ表示しています。";
     if (skipped) $("reason").textContent += " 列数が違う行を" + skipped + "件除外しました。元の回答と見比べてください。";
     $("preview").hidden = false;
     $("reviewTitle").focus({preventScroll:true});
@@ -561,8 +628,10 @@
     }
     const index = rows.length;
     append(picked);
-    batch = [];
     raw.value = "";
+    $("tableIndex").replaceChildren();
+    $("tableIndex").onchange = null;
+    batch = [];
     $("pending").replaceChildren();
     showRows();
     $("rows").children[index]?.querySelector("input,select").focus();
@@ -614,7 +683,10 @@
       if (!f) return;
       try {
         if (f.size > 5000000) throw Error();
+        const before = JSON.stringify([rows, checks, raw.value]);
         const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()));
+        if (!dialog.open || before !== JSON.stringify([rows, checks, raw.value]))
+          return say("読み込み中に内容が変わったため、復元を中止しました。編集内容を確認してください。");
         if (
           data.kind !== kind ||
           data.version !== 1 ||
@@ -632,6 +704,11 @@
         )
           throw Error();
         if (!confirm("選択したファイル： " + f.name + "\n\n" + "今開いている内容を保存ファイルの内容に置き換えますか？")) return;
+        raw.value = "";
+        batch = [];
+        $("pending").replaceChildren();
+        $("tableIndex").replaceChildren();
+        $("tableIndex").onchange = null;
         rows = data.rows;
         checks = data.checks;
         render();
