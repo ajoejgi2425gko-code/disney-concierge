@@ -11,40 +11,129 @@
     url: "https://www.tokyodisneyresort.jp/",
   };
   const { title, fields, example, hint, tasks = [], kind } = config;
+  const [action, benefit, demo] = {
+    hotel: [
+      "宿泊前後の予定をまとめる",
+      "荷物を預ける時間や移動の予定を、滞在前・滞在中・出発後に分けて確認できます。",
+      "チェックイン前 11:00 荷物を預ける\n滞在中 18:00 夕食",
+    ],
+    disney: [
+      "回る順番を決める",
+      "AIの提案から時刻と行き先を抜き出し、食事や休憩を含む予定を作れます。",
+      "10:00 アトラクションへ移動\n12:00 昼食\n14:30 休憩",
+    ],
+    usj: [
+      "指定時刻と休憩を整理する",
+      "パスの指定時刻と休憩を並べて、当日の動きを確認できます。",
+      "10:00 エリア入場\n12:00 食事\n14:00 休憩",
+    ],
+    kyouzai: [
+      "候補の教材と予算を比べる",
+      "教材名と価格を並べ、分かっている金額だけを合計します。",
+      "基礎テキスト 1,800円\n演習問題集 1200円",
+    ],
+    shikaku: [
+      "勉強の予定と実績を比べる",
+      "日ごと、または週ごとに勉強時間を記録して、予定と実績の差を確認できます。",
+      "月曜 英単語 30分\n火曜 長文読解 45分",
+    ],
+    ryouri: [
+      "献立から買い物リストを作る",
+      "献立を並べ、家にある食材と買う食材を分けられます。買うものを入力するとリストにまとまります。",
+      "月曜 野菜スープ\n火曜 鮭の塩焼き",
+    ],
+    camera: [
+      "撮影現場で見る設定をまとめる",
+      "AIの提案を場面ごとに整理して、絞りやシャッター速度を見返せます。",
+      "運動会 走る子を追う F4 1/1000秒 ISO400",
+    ],
+    parenting: [
+      "試したいことをメモする",
+      "AIの提案のうち、家庭で試したいことを選んで書き留められます。自動保存はしません。",
+      "朝の支度を前夜に一緒に準備する",
+    ],
+  }[kind];
+  const result = document.querySelector("#result-area, #result, #output");
   const root = host.attachShadow({ mode: "open" });
+  const launcher = document.createElement("div");
+  launcher.id = "afterAdvice";
+  launcher.style.cssText = "margin:1.25rem 0;text-align:left;line-height:1.65";
+  const intro = document.createElement("p");
+  intro.textContent = "AIから回答を受け取ったら（任意）";
+  intro.style.cssText = "font-weight:600;margin:0 0 6px";
+  launcher.append(intro);
+  result.append(launcher);
+  document.body.append(host);
   root.innerHTML = `<style>
- :host{display:block;margin:20px auto;max-width:880px;color:var(--ink,#283e45);font:16px/1.65 system-ui}
- *{box-sizing:border-box}details{background:#fff;color:#273e42;border:1px solid #bbcaca;border-radius:16px;padding:14px}
- summary{cursor:pointer;font-weight:bold;min-height:44px;padding:8px}p{margin:8px 0}
- button,input,textarea,select{font:inherit;border:1px solid #728989;border-radius:9px;background:white;color:inherit;min-height:44px;padding:8px;max-width:100%}
- textarea,input:not([type=checkbox]),select{width:100%}button{cursor:pointer;font-weight:bold}button.primary{background:#225859;color:white}label{display:block;font-size:14px;font-weight:600;min-width:0}
+ :host{font:16px/1.65 system-ui;color:#223c40}
+ *{box-sizing:border-box} [hidden]{display:none!important}
+ dialog{color:#223c40;background:white;border:0;border-radius:18px;padding:0;max-width:94vw;width:700px;max-height:90vh;max-height:90dvh;overscroll-behavior:contain;box-shadow:0 12px 44px #14292c40}
+ dialog::backdrop{background:#16252999}
+ .top{position:sticky;top:0;background:white;z-index:1;border-bottom:1px solid #dce4e5;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;gap:10px}
+ h2{font-size:19px;line-height:1.4;margin:0}h3{font-size:17px;margin:16px 0 4px}
+ .body{padding:0 16px 18px}p{margin:10px 0}#hint,#privacy,small{font-size:14px;color:#486064}
+ button,input,textarea,select{font:inherit;border:1px solid #799192;border-radius:10px;background:white;color:inherit;min-height:44px;padding:8px 12px;max-width:100%}
+ textarea,input:not([type=checkbox]),select{width:100%}textarea{display:block;resize:vertical;margin-top:6px}
+ button,summary{cursor:pointer;font-weight:600}button.primary{background:#225859;color:white}
+ #close{flex:none}label{display:block;font-size:15px;font-weight:600;min-width:0}
  input[type=checkbox]{width:21px;min-height:21px;vertical-align:middle;margin-right:8px}
- .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
- article{background:#f3f7f6;border-radius:12px;padding:12px;margin:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+ .bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+ article{background:#f3f7f6;border-radius:12px;padding:12px;margin:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}
  article header{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1}
  output{display:block;font-weight:bold;white-space:pre-line;overflow-wrap:anywhere}#paper{display:none}
+ #preview{padding:14px;background:#f2f7f6;border-radius:10px}#preview p{overflow-wrap:anywhere;border-bottom:1px solid #ccdada;padding-bottom:8px}
  :focus-visible{outline:3px solid #ba5c00;outline-offset:2px}
- @media print{details{display:none}#paper{display:block;white-space:pre-wrap;overflow-wrap:anywhere}}
- </style><details><summary></summary><p id="hint"></p>
- <label>AI回答やメモを貼り付ける<textarea rows="4"></textarea></label>
- <p id="guide"></p><div class="bar"><button id="sample">記入例を見る</button><button id="parse" class="primary">読み取って追加</button><button id="blank">空欄を追加</button></div>
- <output role="status" id="message"></output><output id="totals"></output>
- <div id="rows"></div><div id="checks"></div><div class="bar" id="actions"></div>
- <p id="privacy"></p></details><div id="paper"></div>`;
+ </style><dialog aria-labelledby="toolTitle"><div class="top"><h2 id="toolTitle"></h2><button id="close" type="button">閉じる</button></div>
+ <div class="body"><p id="benefit"></p><p id="hint"></p>
+ <div id="entry">
+ <label>AIの回答から使いたい部分を貼り付ける<textarea rows="4"></textarea></label>
+ <small>1行につき1件。表も貼り付けられます。</small>
+ <div class="bar"><button id="parse" class="primary">読み取り結果を確認</button><button id="sample">例で試す</button></div>
+ <div class="bar"><button id="blank">自分で1件入力</button><span id="load"></span></div></div>
+ <div id="preview" hidden><h3>追加する内容</h3><p>空欄や読み違いは追加後に直せます。</p><div id="pending"></div>
+ <div class="bar"><button class="primary" id="accept"></button><button id="revise">貼り付けに戻る</button></div></div>
+ <output role="status" id="message"></output>
+ <div id="editor" hidden><h3>内容を確認・編集</h3><output id="totals"></output>
+ <div id="rows"></div><div id="checks"></div><div class="bar"><button id="more">もう1件入力</button><button id="pasteMore">回答を追加</button></div>
+ <div class="bar" id="actions"></div></div>
+ <p id="privacy"></p></div></dialog><div id="paper"></div>`;
   const $ = (s) => root.getElementById(s),
     raw = root.querySelector("textarea"),
     say = (s) => ($("message").textContent = s);
-  root.querySelector("summary").textContent = title;
+  const dialog = root.querySelector("dialog");
+  $("toolTitle").textContent = action;
+  $("benefit").textContent = benefit;
   $("hint").textContent = hint;
-  $("guide").textContent =
-    "1行1件。区切りは「 | 」またはタブ。列順は " +
-    fields.join(" → ") +
-    "。読み取り後に各欄を確認してください。";
-  raw.placeholder = example;
+  raw.placeholder = "例）" + demo;
+  const open = () => {
+    if (kind === "usj")
+      $("hint").textContent =
+        hint +
+        (document.getElementById("height").value
+          ? " 入力した身長：" + document.getElementById("height").value
+          : "");
+    totals();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  };
+  const trigger = button(launcher, action + "　›", open);
+  trigger.style.cssText =
+    "border:1px solid currentColor;border-radius:12px;background:white;color:#235258;min-height:46px;padding:10px 14px;max-width:100%;font:inherit;font-weight:600;cursor:pointer";
+  $("close").onclick = () => dialog.close();
+  const help = document.querySelector("dialog#helpDialog,dialog#help");
+  if (kind !== "parenting" && help) {
+    const restore = button(help, "保存した「" + title + "」を開く", () => {
+      help.close();
+      open();
+      $("load").querySelector("button").click();
+    });
+    const closeForm = help.querySelector("form");
+    if (closeForm) closeForm.before(restore);
+  }
   $("privacy").textContent =
     kind === "parenting"
       ? "このメモは自動保存されません。ページを閉じると消えます。"
-      : "自動保存はありません。残す場合はJSONを保存してください。";
+      : "ページを閉じると内容が消えます。残すときは、編集後に「ファイルに保存」を押してください。";
   let rows = [],
     checks = tasks.map(() => false);
   function display() {
@@ -77,7 +166,7 @@
     if (kind === "kyouzai") {
       const prices = rows.map((r) => amount(r[1]));
       text +=
-        "　確認できた価格の合計 " +
+        "　入力した価格の合計 " +
         prices.reduce((n, x) => n + (x ?? 0), 0).toLocaleString("ja-JP") +
         "円　価格未確認 " +
         prices.filter((x) => x === null).length +
@@ -122,6 +211,7 @@
     return b;
   }
   function render() {
+    if (!rows.length && !checks.some(Boolean)) $("entry").hidden = false;
     $("rows").replaceChildren();
     $("checks").replaceChildren();
     rows.forEach((row, i) => {
@@ -153,6 +243,26 @@
         };
         label.append(input);
         card.append(label);
+        if (kind === "kyouzai" && j === 6) {
+          const a = document.createElement("a");
+          a.textContent = "記入した出版社サイトを確認 ↗";
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          const refresh = () => {
+            a.hidden = true;
+            try {
+              const u = new URL(input.value.trim());
+              if (u.protocol === "https:" && !u.username && !u.password) {
+                a.href = u.href;
+                a.textContent = u.hostname + " を開く ↗";
+                a.hidden = false;
+              }
+            } catch {}
+          };
+          input.addEventListener("input", refresh);
+          refresh();
+          label.after(a);
+        }
       });
       $("rows").append(card);
     });
@@ -174,42 +284,124 @@
     render();
     say(batch.length + "件を追加しました。内容を確認してください。");
   }
-  $("sample").onclick = () => {
-    if (!raw.value || confirm("貼り付け欄を記入例に置き換えますか？")) raw.value = example;
-  };
-  $("blank").onclick = () => {
+  function lineRow(line) {
+    const row = fields.map(() => "");
+    const parts = line
+      .trim()
+      .replace(/^[|｜]|[|｜]$/g, "")
+      .split(/[|\t｜]/)
+      .map((x) => x.trim());
+    if (parts.length > 1) {
+      if (parts.length > fields.length)
+        parts.splice(fields.length - 1, Infinity, parts.slice(fields.length - 1).join(" / "));
+      return row.map((_, i) => parts[i] || "");
+    }
+    let body = line.trim().replace(/^[-*•・]\s*/, "");
+    function take(i, pattern) {
+      const found = body.match(pattern);
+      if (!found) return;
+      row[i] = found[1];
+      body = body.replace(found[0], " ").trim();
+    }
+    if (kind === "hotel") take(0, /(チェックイン前|滞在中|チェックアウト後)/);
+    if (["hotel", "usj", "disney"].includes(kind))
+      take(kind === "hotel" ? 2 : 0, /(\d{1,2}[:：]\d{2}(?:\s*[〜~–-]\s*\d{1,2}[:：]\d{2})?)/);
+    if (["usj", "disney"].includes(kind))
+      row[2] =
+        config.options[2].find((v) => body.includes(v)) ||
+        (/昼食|夕食|ランチ/.test(body) ? "食事" : "");
+    if (kind === "kyouzai") {
+      take(1, /([0-9０-９][0-9０-９,，]*)\s*円(?!〜|～|から)/);
+      row[0] = body || line;
+      return row;
+    }
+    if (kind === "shikaku" || kind === "ryouri")
+      take(
+        0,
+        /^(\d{1,2}月\d{1,2}日|第\d+週|[月火水木金土日]曜(?:日)?(?:・[朝昼夕]食)?)(?:\s*[:：])?/,
+      );
+    if (kind === "shikaku") take(2, /([0-9０-９]+)\s*分\s*$/);
+    if (kind === "camera") {
+      take(2, /(F\d+(?:\.\d+)?)/i);
+      take(3, /(\d+\/\d+秒?)/);
+      take(4, /(ISO\s*\d+)/i);
+      take(0, /^(運動会|発表会|旅行|夜景|風景|人物)/);
+    }
+    row[1] = body || line;
+    return row;
+  }
+  let batch = [];
+  function enter() {
+    $("entry").hidden = false;
+    $("preview").hidden = true;
+    raw.focus();
+    raw.scrollIntoView({ block: "center" });
+  }
+  function showRows() {
+    $("entry").hidden = true;
+    $("preview").hidden = true;
+    $("editor").hidden = false;
+    $("editor").scrollIntoView({ block: "start" });
+  }
+  $("blank").onclick = $("more").onclick = () => {
+    if (rows.length >= 150) return say("編集できるのは150件までです。");
     append([fields.map(() => "")]);
-    $("rows").lastChild?.querySelector("input")?.focus();
+    showRows();
+    $("rows").lastChild.querySelector("input,select").focus();
+  };
+  $("pasteMore").onclick = $("revise").onclick = enter;
+  $("sample").onclick = () => {
+    if (raw.value && !confirm("貼り付け欄だけを記入例に置き換えますか？")) return;
+    raw.value = demo;
+    $("parse").click();
   };
   $("parse").onclick = () => {
-    const batch = [];
+    batch = [];
+    let order = null;
     for (const line of raw.value.split(/\r?\n/)) {
-      if (!line.trim() || /^[| :\t-]+$/.test(line)) continue;
-      const cells = (
-        line.includes("\t")
-          ? line.split("\t")
-          : line
-              .trim()
-              .replace(/^\||\|$/g, "")
-              .split(/[|｜]/)
-      ).map((x) => x.trim());
-      if (cells.join("") === fields.join("") || !cells.some(Boolean)) continue;
-      if (cells.length === 1) {
-        const plain = cells[0];
-        cells[0] = "";
-        cells[1] = plain;
+      if (!line.trim() || /^[|｜ :\t-]+$/.test(line)) continue;
+      const row = lineRow(line);
+      const label = (v) => v.replace(/\*\*|（.*?）|\(.*?\)|\s/g, "");
+      const map = fields.map((f) => row.findIndex((x) => label(x) === label(f)));
+      if (map.filter((i) => i >= 0).length >= 2 && row.every((x, j) => !x || map.includes(j))) {
+        order = map;
+        continue;
       }
-      if (cells.length > fields.length)
-        cells.splice(fields.length - 1, Infinity, cells.slice(fields.length - 1).join(" | "));
-      batch.push(fields.map((_, i) => cells[i] || ""));
+      batch.push(
+        order && /[|｜\t]/.test(line) && row.every((x, j) => !x || order.includes(j))
+          ? order.map((i) => row[i] || "")
+          : row,
+      );
+      if (rows.length + batch.length > 150) return say("合計150件以内に分けてください。");
     }
-    if (!batch.length)
-      return say("内容を読み取れません。記入例を確認するか空欄を追加してください。");
+    if (!batch.length) return say("回答を貼り付けるか「例で試す」を選んでください。");
+    $("pending").replaceChildren();
+    for (const row of batch) {
+      const p = document.createElement("p");
+      p.textContent = row
+        .map((x, i) => (x ? fields[i] + "　" + x : ""))
+        .filter(Boolean)
+        .join(" ／ ");
+      $("pending").append(p);
+    }
+    $("accept").textContent = batch.length + "件を追加して編集";
+    $("entry").hidden = true;
+    $("preview").hidden = false;
+    say("");
+    dialog.scrollTop = 0;
+  };
+  $("accept").onclick = () => {
+    if (!batch.length) return;
+    const index = rows.length;
     append(batch);
+    batch = [];
+    raw.value = "";
+    showRows();
+    $("rows").children[index]?.querySelector("input,select").focus();
   };
   const actions = $("actions");
   if (kind !== "parenting") {
-    button(actions, "JSON保存", () => {
+    button(actions, "ファイルに保存", () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
         new Blob([JSON.stringify({ kind, version: 1, rows, checks })], {
@@ -226,7 +418,8 @@
     file.accept = ".json";
     file.hidden = true;
     actions.append(file);
-    button(actions, "JSONから復元", () => file.click());
+    button($("load"), "保存ファイルを開く", () => file.click());
+    button(actions, "別の保存ファイルを開く", () => file.click());
     file.onchange = async () => {
       const f = file.files[0];
       file.value = "";
@@ -250,13 +443,14 @@
           !data.checks.every((v) => typeof v === "boolean")
         )
           throw Error();
-        if (!confirm("この作業表と確認リストをファイルの内容に置き換えますか？")) return;
+        if (!confirm("今開いている内容を保存ファイルの内容に置き換えますか？")) return;
         rows = data.rows;
         checks = data.checks;
         render();
+        showRows();
         say("復元しました。");
       } catch {
-        say("復元できません。この作業表から保存したJSONを選んでください。");
+        say("復元できません。この画面で保存したファイルを選んでください。");
       }
     };
     button(actions, "印刷", () => {
@@ -296,6 +490,7 @@
         raw.value =
           "以下の予定と実績の差を整理し、遅れを補う無理のない日別・週別計画を作成してください。\n" +
           display();
+        enter();
         raw.focus();
         raw.select();
       }
@@ -308,6 +503,78 @@
     a.rel = "noopener noreferrer";
     a.textContent = "公式サイトで最新情報を確認";
     actions.append(a);
+  }
+  if (kind === "camera" || kind === "ryouri") {
+    const camera = kind === "camera",
+      key = kind + "-preferences-v1";
+    const ids = camera
+      ? ["cameraType", "brand", "model", "lens", "focal", "sensor", "stabilizer", "support"]
+      : ["adults", "childCount", "equipment", "extraIngredients", "staples"];
+    const target = document.getElementById(camera ? "lens" : "adults");
+    const area = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = camera
+      ? "この機材を次回も使う"
+      : "家族の人数・食材・調理器具を次回も使う";
+    area.append(summary);
+    target.parentElement.after(area);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = "選んだ設定だけをこの端末に保存します。共有端末では保存しないでください。";
+    area.append(status);
+    const selected = () =>
+      Array.from(
+        document.querySelectorAll("#equipments input:checked,#ingredients input:checked"),
+      ).map((el) => el.value);
+    function run(fn) {
+      try {
+        fn();
+      } catch {
+        status.textContent = "設定を扱えません。保存容量やブラウザの設定を確認してください。";
+      }
+    }
+    button(area, "今の設定を保存", () =>
+      run(() => {
+        if (localStorage.getItem(key) && !confirm("前に保存した設定を置き換えますか？")) return;
+        const values = ids.map((id) => document.getElementById(id).value);
+        localStorage.setItem(key, JSON.stringify({ values, selected: selected() }));
+        status.textContent = "この端末に保存しました。";
+      }),
+    );
+    button(area, "保存した設定を使う", () =>
+      run(() => {
+        const data = JSON.parse(localStorage.getItem(key));
+        if (!data) {
+          status.textContent = "保存した設定はありません。";
+          return;
+        }
+        if (
+          !Array.isArray(data.values) ||
+          data.values.length !== ids.length ||
+          !data.values.every((v) => typeof v === "string") ||
+          !Array.isArray(data.selected)
+        )
+          throw Error();
+        if (!confirm("この項目を保存済みの設定に戻しますか？")) return;
+        ids.forEach((id, i) => {
+          const field = document.getElementById(id);
+          field.value = data.values[i];
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        for (const el of document.querySelectorAll("#equipments input,#ingredients input")) {
+          if (el.checked !== data.selected.includes(el.value)) el.click();
+        }
+        status.textContent = "設定を読み込みました。内容を確認してください。";
+      }),
+    );
+    button(area, "保存分を削除", () =>
+      run(() => {
+        if (confirm("この端末に保存した設定だけを削除しますか？")) {
+          localStorage.removeItem(key);
+          status.textContent = "削除しました。";
+        }
+      }),
+    );
   }
   render();
 })();
