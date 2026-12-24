@@ -86,11 +86,11 @@
  </style><dialog aria-labelledby="toolTitle"><div class="top"><h2 id="toolTitle"></h2><button id="close" type="button">閉じる</button></div>
  <div class="body"><p id="benefit"></p><p id="hint"></p>
  <div id="entry">
- <label>AIの回答から使いたい部分を貼り付ける<textarea rows="4"></textarea></label>
- <small>1行につき1件。表も貼り付けられます。</small>
- <div class="bar"><button id="parse" class="primary">読み取り結果を確認</button><button id="sample">例で試す</button></div>
+ <p>回答を全部コピーしたら、貼り付けるだけで候補が出ます。確認するまで追加されません。</p><button type="button" class="primary" id="paste" hidden>コピーした回答を貼り付ける</button><label>AIの回答をまるごと貼り付ける<textarea rows="4"></textarea></label>
+ <small>この端末で読み取ります。説明や注意事項は元の回答で確認してください。</small>
+ <div class="bar"><button id="parse">読み取り結果を確認</button><button id="sample">例で試す</button></div>
  <div class="bar"><button id="blank">自分で1件入力</button><span id="load"></span></div></div>
- <div id="preview" hidden><h3>追加する内容</h3><p>空欄や読み違いは追加後に直せます。</p><div id="pending"></div>
+ <div id="preview" hidden><h3>追加する内容</h3><p id="reason" role="status"></p><p>空欄や読み違いは追加後に直せます。</p><div id="pending"></div>
  <div class="bar"><button class="primary" id="accept"></button><button id="revise">貼り付けに戻る</button></div></div>
  <output role="status" id="message"></output>
  <div id="editor" hidden><h3>内容を確認・編集</h3><output id="totals"></output>
@@ -312,6 +312,10 @@
         (/昼食|夕食|ランチ/.test(body) ? "食事" : "");
     if (kind === "kyouzai") {
       take(1, /([0-9０-９][0-9０-９,，]*)\s*円(?!〜|～|から)/);
+      if (/[〜～~]|円.+円|約\s*\d|前後|程度/.test(line)) {
+        row[1] = "";
+        body = line;
+      }
       row[0] = body || line;
       return row;
     }
@@ -320,7 +324,13 @@
         0,
         /^(\d{1,2}月\d{1,2}日|第\d+週|[月火水木金土日]曜(?:日)?(?:・[朝昼夕]食)?)(?:\s*[:：])?/,
       );
-    if (kind === "shikaku") take(2, /([0-9０-９]+)\s*分\s*$/);
+    if (kind === "shikaku") {
+      const t = body.match(/(\d+)時間\s*(?:(\d+)分)?$/);
+      if (t) {
+        row[2] = String(+t[1] * 60 + Number(t[2] || 0));
+        body = body.slice(0, t.index).trim();
+      } else take(2, /(\d+)\s*分\s*$/);
+    }
     if (kind === "camera") {
       take(2, /(F\d+(?:\.\d+)?)/i);
       take(3, /(\d+\/\d+秒?)/);
@@ -352,53 +362,215 @@
   $("pasteMore").onclick = $("revise").onclick = enter;
   $("sample").onclick = () => {
     if (raw.value && !confirm("貼り付け欄だけを記入例に置き換えますか？")) return;
-    raw.value = demo;
+    raw.value =
+      "ご相談に合わせた提案です。\n" +
+      (kind === "parenting" ? "・" : "") +
+      demo +
+      "\n※ 詳細をご確認ください。";
     $("parse").click();
   };
-  $("parse").onclick = () => {
-    batch = [];
-    let order = null;
-    for (const line of raw.value.split(/\r?\n/)) {
-      if (!line.trim() || /^[|｜ :\t-]+$/.test(line)) continue;
-      const row = lineRow(line);
-      const label = (v) => v.replace(/\*\*|（.*?）|\(.*?\)|\s/g, "");
-      const map = fields.map((f) => row.findIndex((x) => label(x) === label(f)));
-      if (map.filter((i) => i >= 0).length >= 2 && row.every((x, j) => !x || map.includes(j))) {
-        order = map;
+  // Prefer the answer's dedicated summary. Never add anything until confirmed.
+  const aliases = {
+    "日付・週": ["日付", "曜日", "日程", "週", "期間"],
+    学習内容: ["内容", "課題", "勉強内容"],
+    "予定（分）": ["予定", "予定時間", "目標時間", "学習時間", "時間"],
+    "実績（分）": ["実績", "実績時間"],
+    時刻: ["時間", "開始時刻", "時間帯"],
+    指定時刻: ["時刻", "時間", "開始時刻"],
+    "場所・確認事項": ["場所", "確認事項", "備考"],
+    行動: ["内容", "予定", "行動内容", "活動", "アトラクション"],
+    教材名: ["書名", "名称", "教材", "タイトル"],
+    "価格（円）": ["価格", "金額", "値段", "定価"],
+    "曜日・食事": ["曜日", "日付", "日程"],
+    献立: ["メニュー", "料理名"],
+    買うもの: ["買い物", "購入品", "買う物"],
+    場面: ["シーン", "撮影場面", "状況"],
+    "設定・撮り方": ["撮り方", "設定", "撮影方法"],
+    絞り: ["F値"],
+    試すこと: ["対応策", "行動", "対策", "提案"],
+    振り返る日: ["振り返り日"],
+    "予約・移動メモ": ["メモ", "備考"],
+    "版・出版社公式URL": ["版", "出版社", "URL", "出版社公式URL"],
+  };
+  function extract(text) {
+    const clean = (x) =>
+      x
+        .trim()
+        .replace(/\*\*|__|`/g, "")
+        .trim();
+    const label = (x) =>
+      clean(x)
+        .normalize("NFKC")
+        .replace(/\([^)]*\)|\s+/g, "")
+        .toLowerCase();
+    const start = "【" + title + "ここから】",
+      end = "【" + title + "ここまで】";
+    const lines = text.replace(/\r\n?/g, "\n").split("\n");
+    const marker = lines.findIndex((x) => clean(x).includes(start));
+    const explicit = marker >= 0;
+    const tables = [],
+      guesses = [],
+      uncertain = [],
+      seen = new Set();
+    let order = null,
+      tableWidth = 0,
+      headings = false;
+    for (const rawLine of lines.slice(marker + 1)) {
+      const line = clean(rawLine).replace(/^[-•・*]\s+/, "");
+      if (explicit && line.includes(end)) break;
+      if (!line || /^[|｜\s:─-]+$/.test(line) || /^#{1,6}\s/.test(line)) continue;
+      const cells = line
+        .replace(/^[|｜]|[|｜]$/g, "")
+        .split(/[|｜\t]/)
+        .map(clean);
+      if (cells.length > 1) {
+        const map = fields.map((name) => {
+          const exact = cells.findIndex((x) => label(x) === label(name));
+          return exact >= 0
+            ? exact
+            : cells.findIndex(
+                (x) =>
+                  !fields.some((f) => label(f) === label(x)) &&
+                  aliases[name]?.some((v) => label(x) === label(v)),
+              );
+        });
+        if (map.filter((i) => i >= 0).length >= 2) {
+          order = map;
+          tableWidth = cells.length;
+          headings = true;
+          continue;
+        }
+        if (/^(合計|小計|総計|総額|注意|備考|参考|注記)/.test(cells[0])) continue;
+        if (order && cells.length !== tableWidth) order = null;
+      } else order = null;
+      if (
+        /^(?:※|注[:：]|注意事項|参考[:：]|合計|小計|総額|以下(?:に|は)|ご希望|こんにちは|もちろん|最後に|補足[:：])/.test(
+          line,
+        )
+      )
         continue;
-      }
-      batch.push(
-        order && /[|｜\t]/.test(line) && row.every((x, j) => !x || order.includes(j))
-          ? order.map((i) => row[i] || "")
-          : row,
-      );
-      if (rows.length + batch.length > 150) return say("合計150件以内に分けてください。");
+      const plain = line
+        .replace(/[０-９：，]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248))
+        .replace(/^\d+[.)、]\s+/, "");
+      let row = order ? order.map((i) => (i < 0 ? "" : cells[i])) : lineRow(plain);
+      if (!row.some(Boolean)) continue;
+      if (kind === "shikaku")
+        for (const i of [2, 3]) {
+          const m = row[i].normalize("NFKC").match(/^(?:(\d+)時間)?\s*(?:(\d+)分)?$/);
+          if (m && (m[1] || m[2])) row[i] = String(Number(m[1] || 0) * 60 + Number(m[2] || 0));
+        }
+      const key = JSON.stringify(row);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const hasTitle = row[kind === "kyouzai" ? 0 : 1];
+      const clear =
+        kind === "kyouzai"
+          ? row[1] && !/[〜～~]|円.+円|約\s*\d|前後|程度/.test(line)
+          : kind === "camera"
+            ? row.slice(2, 5).some(Boolean)
+            : kind === "parenting"
+              ? /^[・•*\-]|\d+[.)、]|^【/.test(rawLine.trim())
+              : kind === "hotel"
+                ? row[2] || row[0]
+                : row[0];
+      if (cells.length > 1 && (order || explicit) && hasTitle) tables.push(row);
+      else if (hasTitle && (clear || cells.length > 1)) guesses.push(row);
+      else uncertain.push(line);
     }
-    if (!batch.length) return say("回答を貼り付けるか「例で試す」を選んでください。");
+    const rowsFound = tables.length ? tables : guesses;
+    return { rowsFound, explicit, headings, uncertain };
+  }
+  function updateChoice() {
+    const count = $("pending").querySelectorAll("input:checked").length;
+    $("accept").disabled = !count;
+    $("accept").textContent = count ? count + "件を追加して編集" : "追加する項目を選んでください";
+  }
+  $("parse").onclick = () => {
+    const content = raw.value.trim();
+    if (!content) return say("AIの回答を貼り付けるか「例で試す」を選んでください。");
+    if (content.length > 250000)
+      return say("一度に読み取れるのは25万文字までです。回答を分けてください。");
+    const { rowsFound, explicit, headings, uncertain } = extract(content);
+    batch = rowsFound;
+    const fallback = !batch.length;
+    if (fallback)
+      batch = uncertain.slice(0, 150).map((x) => {
+        const r = fields.map(() => "");
+        r[kind === "kyouzai" ? 0 : 1] = x;
+        return r;
+      });
+    if (!batch.length) return say("候補が見つかりません。「自分で1件入力」から追加できます。");
+    if (batch.length > 150) return say("候補が150件を超えました。回答を分けてください。");
     $("pending").replaceChildren();
+    const used = new Set(rows.map((r) => JSON.stringify(r)));
     for (const row of batch) {
-      const p = document.createElement("p");
-      p.textContent = row
-        .map((x, i) => (x ? fields[i] + "　" + x : ""))
-        .filter(Boolean)
-        .join(" ／ ");
-      $("pending").append(p);
+      const label = document.createElement("label"),
+        check = document.createElement("input");
+      check.type = "checkbox";
+      const duplicate = used.has(JSON.stringify(row));
+      check.checked = !fallback && !duplicate;
+      check.onchange = updateChoice;
+      label.style.cssText =
+        "display:block;padding:12px 0;border-bottom:1px solid #cdd;overflow-wrap:anywhere";
+      label.append(
+        check,
+        (duplicate ? "（追加済み）" : "") +
+          row
+            .map((x, i) => (x ? fields[i] + "　" + x : ""))
+            .filter(Boolean)
+            .join(" ／ "),
+      );
+      $("pending").append(label);
     }
-    $("accept").textContent = batch.length + "件を追加して編集";
+    $("reason").textContent = fallback
+      ? "自動判別できませんでした。必要な行だけ選んでください。"
+      : (explicit ? "回答末尾の一覧" : headings ? "回答の表" : "回答の文章") +
+        "から" +
+        batch.length +
+        "件を読み取りました。不要な項目はチェックを外してください。";
     $("entry").hidden = true;
     $("preview").hidden = false;
+    updateChoice();
     say("");
     dialog.scrollTop = 0;
   };
   $("accept").onclick = () => {
     if (!batch.length) return;
+    const picked = batch.filter((_, i) => $("pending").children[i].querySelector("input").checked);
+    if (!picked.length) return;
+    if (rows.length + picked.length > 150) {
+      $("reason").textContent =
+        "あと" + (150 - rows.length) + "件まで追加できます。選択を減らしてください。";
+      return;
+    }
     const index = rows.length;
-    append(batch);
+    append(picked);
     batch = [];
     raw.value = "";
+    $("pending").replaceChildren();
     showRows();
     $("rows").children[index]?.querySelector("input,select").focus();
   };
+  raw.addEventListener("input", (event) => {
+    if (event.inputType === "insertFromPaste" && raw.value.trim()) $("parse").click();
+  });
+  if (navigator.clipboard?.readText) {
+    $("paste").hidden = false;
+    $("paste").onclick = async () => {
+      const original = raw.value;
+      if (original && !confirm("貼り付け欄をコピーした回答に置き換えますか？")) return;
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!dialog.open || raw.value !== original || $("entry").hidden) return;
+        if (!text.trim()) throw Error();
+        raw.value = text;
+        $("parse").click();
+      } catch {
+        say("自動で貼り付けられませんでした。下の欄に長押しまたはCtrl+Vで貼り付けてください。");
+        raw.focus();
+      }
+    };
+  }
   const actions = $("actions");
   if (kind !== "parenting") {
     button(actions, "ファイルに保存", () => {

@@ -92,7 +92,7 @@ function show(i,move=true){
  const title=document.querySelector('.hero h2')
  title.textContent=['どのパークに遊びに行く？','いちばん楽しみなことは何かな？','相談文ができたよ。AIに貼り付けてね！'][i]
  if(i===2){
-  $('prompt').value=makePrompt()
+  $('prompt').value=makePrompt() + "\n\n回答をアプリで見返すため、上記の回答と注意事項はそのままに、最後に次の見出しで要点を表にまとめてください。各候補は1行で、分からない欄は「未確認」。セル内に縦棒・改行は使わず、合計行や説明文は含めません。時刻は計画上の目安。予約や販売状況を断定しない。\n【当日の行動表ここから】\n| 時刻 | 行動 | 区分 | 場所・確認事項 |\n|---|---|---|---|\n（ここにデータ行。括弧の説明は出力不要）\n【当日の行動表ここまで】"
   $('prompt').scrollTop=0
   $('result-area').classList.remove('hidden')
   $('recap').textContent=[val('park'),val('visitDate','来園日未定')+'　大人'+val('adults','0')+'名・子ども'+val('children','0')+'名','DPA　'+val('dpa')].join('\n')
