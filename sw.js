@@ -1,5 +1,5 @@
-const CACHE_NAME = 'disney-concierge-v3.0.0-refresh1';
-const CORE_ASSETS = ['./index.html', './style.css', './app.js', './manifest.webmanifest', './kotora-192.png', './kotora-512.png', './park.png'];
+const CACHE_NAME = 'disney-concierge-v3.0.0-refresh1-audit1';
+const CORE_ASSETS = ['./answers.js', './index.html', './style.css', './app.js', './manifest.webmanifest', './kotora-192.png', './kotora-512.png', './park.png'];
 const scope = self.registration.scope;
 const assets = new Set(CORE_ASSETS.map(path => new URL(path, scope).href));
 
