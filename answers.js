@@ -86,11 +86,11 @@
  </style><dialog aria-labelledby="toolTitle"><div class="top"><h2 id="toolTitle"></h2><button id="close" type="button">閉じる</button></div>
  <div class="body"><p id="benefit"></p><p id="hint"></p>
  <div id="entry">
- <p>回答を全部コピーしたら、貼り付けるだけで候補が出ます。確認するまで追加されません。</p><button type="button" class="primary" id="paste" hidden>コピーした回答を貼り付ける</button><label>AIの回答をまるごと貼り付ける<textarea rows="4"></textarea></label>
+ <p>AIの回答の下にあるコピーを押し、ここに全文を貼り付けます。表だけを選ぶ必要はありません。</p><button type="button" class="primary" id="paste" hidden>コピーした回答を貼り付ける</button><label>手動で貼り付ける場合は、下の欄を長押し（PCは Ctrl+V / ⌘V）<textarea rows="4"></textarea></label>
  <small>この端末で読み取ります。説明や注意事項は元の回答で確認してください。</small>
  <div class="bar"><button id="parse">読み取り結果を確認</button><button id="sample">例で試す</button></div>
  <div class="bar"><button id="blank">自分で1件入力</button><span id="load"></span></div></div>
- <div id="preview" hidden><h3>追加する内容</h3><p id="reason" role="status"></p><p>空欄や読み違いは追加後に直せます。</p><div id="pending"></div>
+ <div id="preview" hidden><h3 tabindex="-1" id="reviewTitle">追加する内容を確認</h3><p id="reason" role="status"></p><p>空欄や読み違いは追加後に直せます。</p><button type="button" id="toggleAll"></button><div id="pending"></div>
  <div class="bar"><button class="primary" id="accept"></button><button id="revise">貼り付けに戻る</button></div></div>
  <output role="status" id="message"></output>
  <div id="editor" hidden><h3>内容を確認・編集</h3><output id="totals"></output>
@@ -104,7 +104,7 @@
   $("toolTitle").textContent = action;
   $("benefit").textContent = benefit;
   $("hint").textContent = hint;
-  raw.placeholder = "例）" + demo;
+  raw.placeholder = "ここに回答を貼り付けると、追加する候補が表示されます";
   const open = () => {
     if (kind === "usj")
       $("hint").textContent =
@@ -408,6 +408,7 @@
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     const marker = lines.findIndex((x) => clean(x).includes(start));
     const explicit = marker >= 0;
+    let skipped = 0;
     const tables = [],
       guesses = [],
       uncertain = [],
@@ -419,10 +420,10 @@
       const line = clean(rawLine).replace(/^[-•・*]\s+/, "");
       if (explicit && line.includes(end)) break;
       if (!line || /^[|｜\s:─-]+$/.test(line) || /^#{1,6}\s/.test(line)) continue;
-      const cells = line
-        .replace(/^[|｜]|[|｜]$/g, "")
-        .split(/[|｜\t]/)
-        .map(clean);
+      // Browser copies of rendered tables use tabs, including empty edge cells.
+      const cells = rawLine.includes("\t") && !line.startsWith("|")
+        ? rawLine.split("\t").map(clean)
+        : line.replace(/^[|｜]|[|｜]$/g, "").split(/(?<!\\)[|｜]/).map(x => clean(x).replace(/\\\|/g, "|"));
       if (cells.length > 1) {
         const map = fields.map((name) => {
           const exact = cells.findIndex((x) => label(x) === label(name));
@@ -441,7 +442,10 @@
           continue;
         }
         if (/^(合計|小計|総計|総額|注意|備考|参考|注記)/.test(cells[0])) continue;
-        if (order && cells.length !== tableWidth) order = null;
+        if (order && cells.length !== tableWidth) {
+          skipped++;
+          continue;
+        }
       } else order = null;
       if (
         /^(?:※|注[:：]|注意事項|参考[:：]|合計|小計|総額|以下(?:に|は)|ご希望|こんにちは|もちろん|最後に|補足[:：])/.test(
@@ -452,7 +456,7 @@
       const plain = line
         .replace(/[０-９：，]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248))
         .replace(/^\d+[.)、]\s+/, "");
-      let row = order ? order.map((i) => (i < 0 ? "" : cells[i])) : lineRow(plain);
+      let row = order ? order.map((i) => (i < 0 ? "" : cells[i])) : cells.length === fields.length ? cells : lineRow(plain);
       if (!row.some(Boolean)) continue;
       if (kind === "shikaku")
         for (const i of [2, 3]) {
@@ -478,19 +482,28 @@
       else uncertain.push(line);
     }
     const rowsFound = tables.length ? tables : guesses;
-    return { rowsFound, explicit, headings, uncertain };
+    return { rowsFound, explicit, headings, uncertain, skipped };
   }
+  $("toggleAll").onclick = () => {
+    const boxes = [...$("pending").querySelectorAll("input")];
+    const clear = boxes.some(x => x.checked);
+    for (const box of boxes) box.checked = !clear && !box.hasAttribute("data-duplicate");
+    updateChoice();
+  };
   function updateChoice() {
     const count = $("pending").querySelectorAll("input:checked").length;
+    $("toggleAll").hidden = batch.length < 2 || !count && !$("pending").querySelector("input:not([data-duplicate])");
+    $("toggleAll").textContent = count ? "すべてのチェックを外す" : "未追加の候補をすべて選ぶ";
     $("accept").disabled = !count;
     $("accept").textContent = count ? count + "件を追加して編集" : "追加する項目を選んでください";
   }
   $("parse").onclick = () => {
-    const content = raw.value.trim();
-    if (!content) return say("AIの回答を貼り付けるか「例で試す」を選んでください。");
+    const content = raw.value.replace(/^ +| +$/g, "");
+    if (!content.trim()) return say("AIの回答を貼り付けるか「例で試す」を選んでください。");
     if (content.length > 250000)
       return say("一度に読み取れるのは25万文字までです。回答を分けてください。");
-    const { rowsFound, explicit, headings, uncertain } = extract(content);
+    const { rowsFound, explicit, headings, uncertain, skipped } = extract(content);
+    if (!rowsFound.length && skipped) return say("表の列数が合いません。AIに「最後の表を見出し付きのMarkdown表で出し直して」と伝えて再度貼り付けてください。");
     batch = rowsFound;
     const fallback = !batch.length;
     if (fallback)
@@ -508,6 +521,7 @@
         check = document.createElement("input");
       check.type = "checkbox";
       const duplicate = used.has(JSON.stringify(row));
+      check.toggleAttribute("data-duplicate", duplicate);
       check.checked = !fallback && !duplicate;
       check.onchange = updateChoice;
       label.style.cssText =
@@ -529,7 +543,9 @@
         batch.length +
         "件を読み取りました。不要な項目はチェックを外してください。";
     $("entry").hidden = true;
+    if (skipped) $("reason").textContent += " 列数が違う行を" + skipped + "件除外しました。元の回答と見比べてください。";
     $("preview").hidden = false;
+    $("reviewTitle").focus({preventScroll:true});
     updateChoice();
     say("");
     dialog.scrollTop = 0;
@@ -598,7 +614,7 @@
       if (!f) return;
       try {
         if (f.size > 5000000) throw Error();
-        const data = JSON.parse(await f.text());
+        const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()));
         if (
           data.kind !== kind ||
           data.version !== 1 ||
@@ -615,7 +631,7 @@
           !data.checks.every((v) => typeof v === "boolean")
         )
           throw Error();
-        if (!confirm("今開いている内容を保存ファイルの内容に置き換えますか？")) return;
+        if (!confirm("選択したファイル： " + f.name + "\n\n" + "今開いている内容を保存ファイルの内容に置き換えますか？")) return;
         rows = data.rows;
         checks = data.checks;
         render();
